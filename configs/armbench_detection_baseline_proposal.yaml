@@ -1,0 +1,29 @@
+# Proposal only. Resolve the audit findings and approve this configuration before use.
+dataset:
+  source: ARMBench Mix-Object-Tote
+  category: Object
+  source_category_id: 2
+  yolo_class_id: 0
+  training_split: official train, eligible records only
+  training_limit: 128
+  selection: seed-0 sample of sorted eligible source IDs
+  validation_split: retained official validation membership, subject to leakage review
+  test_split: excluded from development
+model:
+  checkpoint: yolo26n.pt
+  task: detect
+  device: cpu
+  imgsz: 320
+  batch: 1
+  epochs: 3
+  workers: 0
+  optimizer: AdamW
+  lr0: 0.0001
+  seed: 0
+  deterministic: true
+evaluation:
+  metrics: [precision, recall, mAP50, mAP50-95]
+  report_inference_and_pipeline_timing_separately: true
+logging:
+  preserve: [split_manifest, exclusions, checkpoint_sha256, resolved_config, console_log,
+             epoch_metrics, best_checkpoint, last_checkpoint, resource_samples, prediction_examples]

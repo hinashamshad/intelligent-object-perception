@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Cite the project as software and acknowledge the ARMBench dataset."
+title: "Intelligent Object Perception for Robotic Applications"
+type: software
+authors:
+  - name: "Intelligent Object Perception project"
+version: 0.1.0
+references:
+  - type: article
+    title: "ARMBench: An Object-centric Benchmark Dataset for Robotic Manipulation"
+    authors:
+      - family-names: Mitash
+        given-names: Chaitanya
+    year: 2023
+    url: "https://arxiv.org/abs/2303.16382"

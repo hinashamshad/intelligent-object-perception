@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Intelligent Object Perception</title>
+<style>
+:root{font:16px system-ui;color:#172522;background:#f3f5ef}
+body{max-width:1100px;margin:44px auto;padding:0 22px}
+h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.065em;margin:8px 0}
+p{line-height:1.5}header p{color:#405850;margin-top:0}
+form,.panel{background:white;border:1px solid #d7e1d7;border-radius:16px;padding:18px}
+form{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+button{background:#154f3d;color:white;border:0;padding:10px 16px;border-radius:8px;font:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+h1{line-height:1.05}.actions{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+button.secondary,.actions a{background:#e5eee6;color:#154f3d;border:1px solid #b9cfc2;padding:9px 14px;border-radius:8px;font:inherit;text-decoration:none}
+#status[data-error="true"]{color:#932526}progress{accent-color:#154f3d;width:100%}
+h2{margin:0 0 12px;font-size:1.1rem}.panel img{width:100%;display:block;border-radius:8px}
+#status{margin:16px 0;min-height:1.5em}table{width:100%;border-collapse:collapse;margin-top:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #d7e1d7} [hidden]{display:none!important}
+@media(max-width:620px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><h1>Intelligent Object Perception</h1><p>Inspect predicted objects in a single image using your local detector.</p><p id="model">Loading detector details…</p></header>
+<form id="form">
+<label for="upload">Upload an image</label>
+<input id="upload" type="file" accept="image/jpeg,image/png,image/webp" required>
+<button id="run">Run detection</button>
+<button id="sample" class="secondary" type="button" hidden>Run local sample</button>
+</form>
+<p id="status" role="status">JPEG, PNG, or WebP · 10 MiB maximum · 320 px inference · confidence ≥ 0.25</p>
+<progress id="loading" aria-label="Running object detection" hidden></progress>
+<div class="grid">
+  <section class="panel"><h2>Original</h2><img id="original" alt="Uploaded image" hidden></section>
+  <section class="panel"><h2>Detections</h2><img id="result" alt="Image with predicted bounding boxes" hidden></section>
+</div>
+<table id="detections" hidden><thead><tr><th>Class</th><th>Confidence</th></tr></thead><tbody></tbody></table>
+<div class="actions"><a id="download" download="annotated-detection.jpg" hidden>Download annotated image</a><button id="reset" class="secondary" type="button" hidden>Process another image</button></div>
+</main>
+<script>
+const form = document.querySelector('#form'), upload = document.querySelector('#upload');
+const original = document.querySelector('#original'), result = document.querySelector('#result');
+const status = document.querySelector('#status'), table = document.querySelector('#detections');
+const button = document.querySelector('#run');
+const sample = document.querySelector('#sample'), reset = document.querySelector('#reset');
+const download = document.querySelector('#download'), loading = document.querySelector('#loading');
+const initialStatus = status.textContent;
+let preview;
+fetch('/model').then(r => r.json()).then(d => {
+  document.querySelector('#model').textContent = d.name + ' · Local CPU demonstration';
+  sample.hidden = !d.sample_available;
+  if (d.sample_available && location.hash === '#sample') sample.click();
+}).catch(() => { document.querySelector('#model').textContent = 'Detector details unavailable'; });
+function clearResult() {
+  if (preview) URL.revokeObjectURL(preview);
+  preview = undefined;
+  original.removeAttribute('src');
+  result.removeAttribute('src');
+  download.removeAttribute('href');
+  original.hidden = result.hidden = table.hidden = download.hidden = reset.hidden = true;
+  status.dataset.error = 'false';
+  status.textContent = initialStatus;
+}
+async function predict(file) {
+  clearResult();
+  if (file.size > 10485760) {
+    status.dataset.error = 'true';
+    status.textContent = 'Choose an image up to 10 MiB.';
+    return;
+  }
+  preview = URL.createObjectURL(file);
+  original.src = preview;
+  original.hidden = false;
+  button.disabled = sample.disabled = upload.disabled = true;
+  loading.hidden = false;
+  status.textContent = 'Running local inference…';
+  try {
+    const response = await fetch('/predict', {method:'POST', body:file});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error);
+    result.src = 'data:image/jpeg;base64,' + data.image;
+    result.hidden = false;
+    download.href = result.src;
+    download.hidden = false;
+    const body = table.tBodies[0];
+    body.replaceChildren();
+    for (const detection of data.detections) {
+      const row = body.insertRow();
+      row.insertCell().textContent = detection.class_name;
+      row.insertCell().textContent = (detection.confidence * 100).toFixed(1) + '%';
+    }
+    table.hidden = !data.detections.length;
+    status.textContent = data.detections.length + ' detections · ' + data.duration_ms.toFixed(1) + ' ms inference call';
+  } catch (error) {
+    status.dataset.error = 'true';
+    status.textContent = error.message || 'Detection failed.';
+  } finally {
+    button.disabled = sample.disabled = upload.disabled = false;
+    loading.hidden = true;
+    reset.hidden = false;
+  }
+}
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (upload.files[0]) predict(upload.files[0]);
+});
+sample.addEventListener('click', async () => {
+  sample.disabled = true;
+  try {
+    const response = await fetch('/sample');
+    if (!response.ok) throw Error('The local sample could not be loaded.');
+    await predict(await response.blob());
+  } catch (error) {
+    status.dataset.error = 'true';
+    status.textContent = error.message;
+  } finally { sample.disabled = false; }
+});
+reset.addEventListener('click', () => {
+  form.reset();
+  clearResult();
+  upload.focus();
+});
+</script>
+</html>
